@@ -774,3 +774,28 @@ HIGH first (no CRITICAL findings this pass).
   reasoned about: confirms `errors=3`, `backfilled=0`, and the function
   returns promptly rather than looping forever re-selecting the same failed
   rows.
+
+---
+
+## Phase 10: Convergence
+
+- [ ] T048 Fix `merge_into()` (`lib.rs`, live write path) and `rebuild.rs`'s
+  `"merge"` replay handler: both update `memory_items.content` and
+  `memory_items_fts` on a `Decision::Merge` outcome but never refresh
+  `embedding_json` or `memory_items_vec` for the merged item. Confirmed
+  empirically during convergence: merging "Evgenii is the manager for the
+  payments team" with a 0.996-similar rephrase "Evgenii is the manager of
+  the payments team" leaves the stored embedding matching the *original*
+  pre-merge text, not the actual current content — permanently, until the
+  item happens to be merged or superseded again. Every subsequent semantic
+  search or write-time near-duplicate check against this item scores it
+  against stale meaning in the meantime. `consolidation.rs`'s own
+  summary-promotion path already does this correctly (calls
+  `embedding::embed()` + `upsert_vector_row()` on every new/changed
+  content write) — use that as the pattern. Fix both the live path and its
+  replay mirror together (Constitution Principle I — they must stay
+  consistent, same precedent `embedding_backfilled`/`cluster_gram_model_built`
+  already established for this file). Add a regression test proving a
+  merged item's stored embedding matches its *current* content, not its
+  pre-merge content, immediately after a live merge and after a replay.
+  per FR-004/FR-003 (contradicts)
