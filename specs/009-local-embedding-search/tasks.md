@@ -694,3 +694,49 @@ HIGH first (no CRITICAL findings this pass).
   reference it instead. Full `cargo test --release --no-fail-fast`: all
   green except the two already-documented T042-class timing flakes
   (confirmed via isolated re-runs, unrelated to this change).
+
+---
+
+## Phase 9: Convergence
+
+- [ ] T045 Fix `write_policy.rs::candidate_items()`'s inherited "zero keyword
+  overlap -> skip the cosine scan entirely, straight to `Decision::Store`"
+  shortcut (feature 005's "Decision 3" — mathematically valid for the old
+  hashed-BoW embedder's zero-shared-tokens-implies-zero-similarity property,
+  confirmed **false** for the real ONNX embedder this feature introduced).
+  Confirmed empirically during convergence: "the espresso machine in the
+  break room stopped working" and "our coffee maker is broken" (zero shared
+  tokens, real cosine similarity 0.588 — squarely in the ambiguous-review
+  band) both get `Decision::Store`/`novel_store`, silently storing the same
+  knowledge twice. Fix by deriving the write-time candidate set from
+  `vec0`'s own KNN search (sub-linear per T014's real measurement) instead
+  of/alongside the keyword-only prefilter, so a genuine zero-keyword-overlap
+  semantic near-duplicate is never skipped before the similarity check runs
+  — without reintroducing feature 005's quadratic full-table-scan problem
+  this prefilter exists to prevent. This also completes plan.md's own
+  stated, never-implemented design for this file ("candidate scoring
+  queries vec0 instead of pulling embedding_json and scoring in Rust").
+  Add a regression test proving this exact pair (or an equivalent
+  zero-shared-token/high-cosine-similarity pair) now correctly reaches
+  `Decision::Review` (or merge/supersede, per the recalibrated T041/T044
+  thresholds), not `Decision::Store`. Re-run the full eval harness
+  afterward to confirm no regression on the existing probe set. per FR-004
+  (contradicts)
+- [ ] T046 Add an automated test for SC-005 (missing/corrupted model fails
+  clearly, never silently degrades) — today only `quickstart.md` Scenario 4
+  (T025, run manually) exercises this path; spec.md's own Results section
+  already self-admits the automated-coverage gap. Point
+  `embedding::embed()`'s model-cache lookup at a missing or corrupt path in
+  a dedicated `tests/unit/test_embedding.rs` test and assert a clear `Err`,
+  never a panic or a silent degraded/zero-vector fallback. per SC-005
+  (partial)
+- [ ] T047 Add a real failing-item test for
+  `embedding_backfill::backfill()`'s error path — the `errors` counter and
+  the `failed_ids`-exclusion-from-requery fix for the infinite-loop risk
+  found and fixed during T019 has never been exercised by an actual
+  failing item in a test, only reasoned about in T019's own notes. Add a
+  case to `tests/integration/test_embedding_backfill.rs` with one item
+  whose content genuinely fails to embed (or an injected/stubbed failure),
+  asserting `errors=1`, the run terminates promptly (no infinite loop,
+  bounded wall-clock time), and every other item still backfills
+  successfully in the same run. per FR-006/T019 (partial)
