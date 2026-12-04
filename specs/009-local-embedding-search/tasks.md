@@ -466,3 +466,43 @@ of the current codebase state. Ordered CRITICAL/HIGH first.
   already-shipped test bound without that feature's own review is exactly
   the kind of drive-by change this project's conventions avoid. Flagged
   here because feature 009 is the direct cause.
+
+---
+
+## Phase 8: Convergence
+
+Second `/speckit-converge` pass — assessed against spec.md/plan.md/tasks.md
+as of the current codebase state (T001-T042 already applied). Ordered
+HIGH first (no CRITICAL findings this pass).
+
+- [ ] T043 Add a model-version guard to both read paths that compare
+  embeddings — `src/services/retrieval_vector.rs`'s `search()` and
+  `src/services/write_policy.rs`'s candidate-scoring loop in `evaluate()`
+  — so a future model upgrade can never silently compare vectors produced
+  by different `embedding_model_id` values as if they matched, per FR-009
+  and spec.md's explicit Edge Case ("mixes items represented under two
+  different model versions ... must never silently compare incompatible
+  representations as if they matched") (partial — `embedding_model_id` is
+  captured on write by T011/T036 but never read back by either query path;
+  confirmed via `grep` finding zero references to it in
+  `retrieval_vector.rs`, and `write_policy.rs`'s `candidate_items()`/
+  `MemoryItem.embedding` comparison has the same gap). Dormant today since
+  only one model version exists in practice, but currently zero enforcement
+  for the scenario the spec explicitly calls out.
+- [ ] T044 Recalibrate `write_policy::MERGE_SIMILARITY_THRESHOLD` (0.85) and
+  `LOW_CONFIDENCE_THRESHOLD` (0.5) for the real embedder's similarity
+  distribution, per T041's own explicitly-deferred note ("tracked as a new
+  follow-up, not yet task-numbered") (contradicts — feature 005's own
+  near-duplicate-merge intent: real measured data from T041 shows a genuine
+  near-duplicate pair, with no contradiction marker, scoring cosine
+  similarity ≈0.44 — below `LOW_CONFIDENCE_THRESHOLD` (0.5), so it falls
+  through to `Decision::Store` as if it were a brand-new unrelated fact,
+  not `Merge` or even `Review`). Requires its own dedicated empirical pass
+  per T041's note: measure real similarity distributions across a
+  representative sample of true-duplicate/true-distinct pairs (not just
+  the contradiction-adjacent pairs T041 already measured), pick new
+  threshold values from that real data, then re-run the full eval harness
+  + full `cargo test --release` to confirm no other probe/test regresses
+  as a side effect — broader blast radius than T041 (every merge/near-dup
+  decision system-wide, not just the contradiction path), which is exactly
+  why T041 deliberately did not bundle this fix in.
