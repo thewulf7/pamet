@@ -39,6 +39,11 @@ pub struct MemoryItem {
     pub item_type: ItemType,
     pub content: String,
     pub embedding: Vec<f32>,
+    /// T043 (feature 009, FR-009): which embedding model produced
+    /// `embedding`. `None` for pre-migration rows that haven't been
+    /// backfilled yet (US3) — treated the same as "unknown, don't trust
+    /// for cross-model comparison" by callers, never as "matches anything."
+    pub embedding_model_id: Option<String>,
     pub entities: Vec<String>,
     pub confidence: f32,
     pub provenance_event_id: i64,

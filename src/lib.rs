@@ -457,7 +457,8 @@ fn fetch_items(store: &Store, ids: &[String]) -> Result<Vec<MemoryItem>> {
         let item = match &store.backend {
             Backend::Sqlite(conn) => conn.query_row(
                 "SELECT id, item_type, content, embedding_json, entities_json, confidence, \
-                        provenance_event_id, supersedes_id, created_at, last_used_at, use_count, tombstoned_at \
+                        provenance_event_id, supersedes_id, created_at, last_used_at, use_count, tombstoned_at, \
+                        embedding_model_id \
                  FROM memory_items WHERE id = ?1",
                 params![id],
                 |row| {
@@ -467,6 +468,7 @@ fn fetch_items(store: &Store, ids: &[String]) -> Result<Vec<MemoryItem>> {
                         item_type: ItemType::from_str(&row.get::<_, String>(1)?).unwrap_or(ItemType::Fact),
                         content: row.get(2)?,
                         embedding: serde_json::from_str(&embedding_json).unwrap_or_default(),
+                        embedding_model_id: row.get(12)?,
                         entities: Vec::new(),
                         confidence: row.get::<_, f64>(5)? as f32,
                         provenance_event_id: row.get(6)?,
@@ -483,7 +485,8 @@ fn fetch_items(store: &Store, ids: &[String]) -> Result<Vec<MemoryItem>> {
                 let mut conn = pool.get()?;
                 let row = conn.query_one(
                     "SELECT id, item_type, content, embedding, entities_json, confidence, \
-                            provenance_event_id, supersedes_id, created_at, last_used_at, use_count, tombstoned_at \
+                            provenance_event_id, supersedes_id, created_at, last_used_at, use_count, tombstoned_at, \
+                            embedding_model_id \
                      FROM memory_items WHERE id = $1",
                     &[&id],
                 )?;
@@ -493,6 +496,7 @@ fn fetch_items(store: &Store, ids: &[String]) -> Result<Vec<MemoryItem>> {
                     item_type: ItemType::from_str(&row.get::<_, String>(1)).unwrap_or(ItemType::Fact),
                     content: row.get(2),
                     embedding: embedding.to_vec(),
+                    embedding_model_id: row.get(12),
                     entities: Vec::new(),
                     confidence: row.get::<_, f32>(5),
                     provenance_event_id: row.get(6),

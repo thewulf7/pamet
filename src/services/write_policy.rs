@@ -55,6 +55,21 @@ pub fn evaluate(store: &Store, candidate: &Candidate) -> Result<PolicyOutcome> {
 
     let mut best_match: Option<(f32, MemoryItem)> = None;
     for item in &active_items {
+        // T043 (FR-009, spec.md Edge Case): never compare vectors known to
+        // come from a different embedding model — only skip when we
+        // *know* they differ (both sides tagged, and the tags disagree).
+        // An untagged item (`None` — legacy data pre-dating this feature,
+        // or not yet backfilled, US3) is not asserted to match; it simply
+        // isn't refused either, preserving write_policy's existing
+        // behavior for the only-one-model-exists case this project is
+        // actually in today. Once a real second model version exists,
+        // backfilled old items carry an explicit old id and this guard
+        // starts doing real work.
+        if let Some(item_model) = &item.embedding_model_id {
+            if item_model != embedding::MODEL_ID {
+                continue;
+            }
+        }
         let sim = embedding::cosine_similarity(&embedding_vec, &item.embedding);
         if best_match.as_ref().map(|(s, _)| sim > *s).unwrap_or(true) {
             best_match = Some((sim, item.clone()));

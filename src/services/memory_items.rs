@@ -21,7 +21,8 @@ pub(crate) fn active_items_where(store: &Store, extra_where: &str) -> Result<Vec
         Backend::Sqlite(conn) => {
             let sql = format!(
                 "SELECT id, item_type, content, embedding_json, entities_json, confidence, \
-                        provenance_event_id, supersedes_id, created_at, last_used_at, use_count, tombstoned_at \
+                        provenance_event_id, supersedes_id, created_at, last_used_at, use_count, tombstoned_at, \
+                        embedding_model_id \
                  FROM memory_items WHERE tombstoned_at IS NULL{extra}"
             );
             let mut stmt = conn.prepare(&sql)?;
@@ -34,6 +35,7 @@ pub(crate) fn active_items_where(store: &Store, extra_where: &str) -> Result<Vec
                         .unwrap_or(ItemType::Fact),
                     content: row.get(2)?,
                     embedding: serde_json::from_str(&embedding_json).unwrap_or_default(),
+                    embedding_model_id: row.get(12)?,
                     entities: entities_json
                         .and_then(|j| serde_json::from_str(&j).ok())
                         .unwrap_or_default(),
@@ -55,7 +57,8 @@ pub(crate) fn active_items_where(store: &Store, extra_where: &str) -> Result<Vec
             let mut conn = pool.get()?;
             let sql = format!(
                 "SELECT id, item_type, content, embedding, entities_json, confidence, \
-                        provenance_event_id, supersedes_id, created_at, last_used_at, use_count, tombstoned_at \
+                        provenance_event_id, supersedes_id, created_at, last_used_at, use_count, tombstoned_at, \
+                        embedding_model_id \
                  FROM memory_items WHERE tombstoned_at IS NULL{extra}"
             );
             for row in conn.query(&sql, &[])? {
@@ -67,6 +70,7 @@ pub(crate) fn active_items_where(store: &Store, extra_where: &str) -> Result<Vec
                         .unwrap_or(ItemType::Fact),
                     content: row.get(2),
                     embedding: embedding.to_vec(),
+                    embedding_model_id: row.get(12),
                     entities: entities_json
                         .and_then(|j| serde_json::from_str(&j).ok())
                         .unwrap_or_default(),

@@ -34,12 +34,14 @@ pub fn search(store: &Store, query: &str, limit: usize) -> Result<Vec<RankedCand
                  FROM memory_items_vec v \
                  JOIN memory_items m ON m.id = v.item_id \
                  WHERE v.embedding MATCH ?1 AND k = ?2 AND m.tombstoned_at IS NULL \
+                       AND (m.embedding_model_id IS NULL OR m.embedding_model_id = ?3) \
                  ORDER BY v.distance",
             )?;
             let query_bytes = query_vec.as_bytes();
-            let rows = stmt.query_map(rusqlite::params![query_bytes, k as i64], |row| {
-                Ok((row.get::<_, String>(0)?, row.get::<_, f64>(1)?))
-            })?;
+            let rows = stmt.query_map(
+                rusqlite::params![query_bytes, k as i64, embedding::MODEL_ID],
+                |row| Ok((row.get::<_, String>(0)?, row.get::<_, f64>(1)?)),
+            )?;
             for r in rows {
                 let (id, similarity) = r?;
                 let score = similarity as f32;
@@ -61,8 +63,14 @@ pub fn search(store: &Store, query: &str, limit: usize) -> Result<Vec<RankedCand
             for row in conn.query(
                 "SELECT id, 1 - (embedding <=> $1) AS similarity FROM memory_items \
                  WHERE tombstoned_at IS NULL AND embedding <=> $1 <= $2 \
+                       AND (embedding_model_id IS NULL OR embedding_model_id = $4) \
                  ORDER BY embedding <=> $1 LIMIT $3",
-                &[&vector, &(max_distance as f64), &(limit as i64)],
+                &[
+                    &vector,
+                    &(max_distance as f64),
+                    &(limit as i64),
+                    &embedding::MODEL_ID,
+                ],
             )? {
                 let id: String = row.get(0);
                 let similarity: f64 = row.get(1);

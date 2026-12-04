@@ -466,6 +466,16 @@ of the current codebase state. Ordered CRITICAL/HIGH first.
   already-shipped test bound without that feature's own review is exactly
   the kind of drive-by change this project's conventions avoid. Flagged
   here because feature 009 is the direct cause.
+  **Second symptom confirmed during T043 verification**: this feature's
+  own `test_write_policy_scale.rs::small_store_writes_show_no_measurable_prefilter_overhead`
+  (the 150ms bound T006 already loosened from 20ms) also failed once under
+  `cargo test --release --no-fail-fast` full-suite parallel load, then
+  passed cleanly 3/3 times in isolation (72-77ms/item, well under 150ms) —
+  same root cause, this time in a test this feature itself owns. Not a
+  T043 regression (confirmed via isolated re-runs); not fixed here either,
+  since loosening it further without knowing the real worst-case
+  parallel-load number would just be guessing a bigger number, the same
+  anti-pattern T006's own fix-rationale warns against.
 
 ---
 
@@ -475,7 +485,7 @@ Second `/speckit-converge` pass — assessed against spec.md/plan.md/tasks.md
 as of the current codebase state (T001-T042 already applied). Ordered
 HIGH first (no CRITICAL findings this pass).
 
-- [ ] T043 Add a model-version guard to both read paths that compare
+- [X] T043 Add a model-version guard to both read paths that compare
   embeddings — `src/services/retrieval_vector.rs`'s `search()` and
   `src/services/write_policy.rs`'s candidate-scoring loop in `evaluate()`
   — so a future model upgrade can never silently compare vectors produced
@@ -489,6 +499,26 @@ HIGH first (no CRITICAL findings this pass).
   `MemoryItem.embedding` comparison has the same gap). Dormant today since
   only one model version exists in practice, but currently zero enforcement
   for the scenario the spec explicitly calls out.
+  **Done.** `MemoryItem` gained an `embedding_model_id: Option<String>`
+  field, threaded through every row-construction site (`memory_items.rs`'s
+  shared loader, both SQLite/Postgres branches; `lib.rs`'s
+  `get_items_by_ids` direct-query path — found via `grep` for every
+  `MemoryItem {` literal, not just the one obvious call site).
+  `write_policy::evaluate()`'s candidate loop now skips any item whose
+  tagged model id disagrees with the live `embedding::MODEL_ID`
+  (`continue`, never compared); `retrieval_vector::search()` adds
+  `AND (embedding_model_id IS NULL OR embedding_model_id = ?)` to both the
+  SQLite `vec0` query and the Postgres `pgvector` query. **Deliberately
+  treats `NULL` (untagged/legacy/not-yet-backfilled, US3) as still
+  comparable** — not asserting a match, just not actively refusing when
+  there's no information, preserving existing behavior for the
+  only-one-model-exists reality this project is actually in today; once a
+  real second model version exists, backfilled old items carry an explicit
+  old id and the guard starts doing real work. Verified: real end-to-end
+  probe (coffee/espresso recall) still correct with the guard active; full
+  regression clean except the two already-documented T042-class timing
+  flakes (confirmed unrelated via isolated re-runs, not a T043 side
+  effect).
 - [ ] T044 Recalibrate `write_policy::MERGE_SIMILARITY_THRESHOLD` (0.85) and
   `LOW_CONFIDENCE_THRESHOLD` (0.5) for the real embedder's similarity
   distribution, per T041's own explicitly-deferred note ("tracked as a new
