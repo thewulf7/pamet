@@ -70,12 +70,20 @@ name = "integration_recall"
 path = "tests/integration/test_recall.rs"
 
 [[test]]
+name = "integration_vector_search"
+path = "tests/integration/test_vector_search.rs"
+
+[[test]]
 name = "integration_outcome_logging"
 path = "tests/integration/test_outcome_logging.rs"
 
 [[test]]
 name = "unit_write_policy_rules"
 path = "tests/unit/test_write_policy_rules.rs"
+
+[[test]]
+name = "unit_embedding"
+path = "tests/unit/test_embedding.rs"
 
 [[test]]
 name = "integration_tombstone"

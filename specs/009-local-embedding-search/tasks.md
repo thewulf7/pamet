@@ -119,10 +119,15 @@ set and confirm a measurable improvement with no regressions.
 
 ### Tests for User Story 1
 
-- [ ] T008 [P] [US1] Unit tests for the new `embedding.rs` (determinism — same
+- [X] T008 [P] [US1] Unit tests for the new `embedding.rs` (determinism — same
   text always produces the same vector; correct 384-dim output; empty/
   degenerate text handled per spec.md's edge cases) in
-  `tests/unit/test_embedding.rs`.
+  `tests/unit/test_embedding.rs`. **Done**: 6 real tests (determinism,
+  correct 384-dim, semantic-similarity ordering, empty-text real measured
+  behavior — all-zero vector, never a crash, never a false match via
+  `cosine_similarity`'s existing zero-norm guard — whitespace-only text,
+  self-similarity ≈1.0). Added a `[[test]]` entry in `Cargo.toml`
+  (`unit_embedding`). All 6 pass for real.
 
 ### Implementation for User Story 1
 
@@ -154,9 +159,14 @@ set and confirm a measurable improvement with no regressions.
   item with an embedding (not just live writes) populates `memory_items_vec`,
   not only the one `remember()` call site.** Verified end-to-end (same probe
   as T009).
-- [ ] T012 [US1] Integration test: a stored memory is found by a genuine
+- [X] T012 [US1] Integration test: a stored memory is found by a genuine
   paraphrase/synonym query but an unrelated memory is not ranked ahead of it,
   in `tests/integration/test_vector_search.rs` (depends on T009, T011).
+  **Done**: "our coffee maker is broken" (zero shared literal words) finds
+  "The espresso machine in the break room stopped working" ranked first,
+  and a planted unrelated revenue fact never appears — verified
+  empirically against the real model before being hardcoded. Added a
+  `[[test]]` entry (`integration_vector_search`).
 - [X] T013 [US1] Run the project's existing eval harness (`pamet eval` /
   `eval_harness.rs` probes) before and after this story's changes; record the
   real measured numbers in `spec.md`'s Results section for SC-001 — not
@@ -476,6 +486,12 @@ of the current codebase state. Ordered CRITICAL/HIGH first.
   since loosening it further without knowing the real worst-case
   parallel-load number would just be guessing a bigger number, the same
   anti-pattern T006's own fix-rationale warns against.
+  **Third symptom confirmed during T008/T012 verification**: feature 002's
+  own `test_eval_harness.rs::harness_completes_within_two_minutes_at_1000_item_scale_sc002`
+  (a 2-minute bound) failed once under full-suite parallel load
+  (137.86s), then passed cleanly in isolation (88.76s, well under the
+  bound). Same root cause, third distinct test affected. Not fixed here —
+  same reasoning as the other two symptoms.
 
 ---
 
