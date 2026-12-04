@@ -569,8 +569,9 @@ fn flag_contradictions(store: &Store, items: &[MemoryItem], clusters: &[Cluster]
                 continue;
             }
             let sim = embedding::cosine_similarity(&items[i].embedding, &items[j].embedding);
-            if sim < write_policy::CONTRADICTION_SIMILARITY_FLOOR
-                || sim >= write_policy::MERGE_SIMILARITY_THRESHOLD
+            if !(write_policy::CONTRADICTION_SIMILARITY_FLOOR
+                ..write_policy::MERGE_SIMILARITY_THRESHOLD)
+                .contains(&sim)
             {
                 continue;
             }

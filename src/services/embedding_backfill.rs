@@ -44,16 +44,15 @@ pub fn backfill(store: &Store, batch_size: usize) -> Result<BackfillSummary> {
         elapsed: Duration::default(),
     };
 
-    let conn = match &store.backend {
-        Backend::Sqlite(conn) => conn,
+    let Backend::Sqlite(conn) = &store.backend else {
         #[cfg(feature = "postgres-backend")]
-        Backend::Postgres(_) => {
-            return Err(crate::error::Error::Validation(
-                "embedding backfill requires the sqlite backend (postgres-backend not yet \
-                 supported here — spec.md's own Assumptions scope this feature to sqlite-only)"
-                    .into(),
-            ));
-        }
+        return Err(crate::error::Error::Validation(
+            "embedding backfill requires the sqlite backend (postgres-backend not yet \
+             supported here — spec.md's own Assumptions scope this feature to sqlite-only)"
+                .into(),
+        ));
+        #[cfg(not(feature = "postgres-backend"))]
+        unreachable!("Backend has only one variant when postgres-backend is disabled")
     };
     embedding::ensure_embedding_model_row(conn)?;
 

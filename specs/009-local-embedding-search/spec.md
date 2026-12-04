@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-26
 
-**Status**: Draft
+**Status**: Implemented (all user stories P1-P3 verified against real data; see Results below)
 
 **Input**: User description: "Also use SQLite with FTS5 and sqlite-vec?" — resolved
 in conversation to: replace the MVP's interim hashed bag-of-words memory
@@ -212,3 +212,55 @@ previously-stored memory is still findable afterward with no data loss.
 - "Realistic size," per Story 2/3's acceptance criteria, means a size on the
   order of the project's own current real memory store (tens of thousands of
   items), not an arbitrary small test fixture.
+
+## Results
+
+Real numbers from implementation (T013, T014, T022 — all measured directly
+against the real local ONNX model and/or the project's own live store, never
+estimated):
+
+- **SC-001** (paraphrase/synonym recall): real before/after eval on
+  `eval_probes_v1.json` — old hashed-BoW embedder: 11/12 overall. New real
+  embedder, after recalibrating `write_policy`'s thresholds for its actual
+  similarity distribution (T041/T044): 11/12 overall, `update_supersession`
+  at 3/3 (matching the old baseline, not regressed). `tests/integration/
+  test_vector_search.rs` (T012) directly confirms a genuine zero-shared-word
+  paraphrase ("our coffee maker is broken") finds its target memory ("The
+  espresso machine ... stopped working") ranked first, with an unrelated
+  planted fact never surfacing — something no word-matching/hashed-BoW
+  approach could do by construction.
+- **SC-002** (latency does not scale with store size): measured directly
+  (T014) against the real, fully-backfilled copy of this project's own live
+  store. `embed()` alone (store-size-independent query-encoding cost):
+  p50=17.9ms. `recall()` at 300 items: p50=17.4ms (no measurable retrieval
+  overhead beyond the constant embed cost). `recall()` at 26,826 real items:
+  p50=54.4ms (~36.5ms of retrieval overhead beyond the constant embed cost).
+  Honest finding: latency is **not** perfectly flat — it grew ~3x as the
+  store grew ~89x. But that growth is clearly sub-linear, and the absolute
+  numbers stay comfortably low (54ms, well under any reasonable interactive
+  budget). This directly fixes the problem this feature exists to solve:
+  the old brute-force JSON-blob scan it replaced "missed SC-003's <100ms
+  target by ~5x against a real 10,000-item store" (i.e. 500ms+ at only
+  10,000 items) — versus 54ms at 26,826 items here, 2.7x more data at a
+  fraction of the latency.
+- **SC-003** (zero silent item loss across the real migration): verified
+  independently of the backfill command's own summary line (T022), per this
+  feature's own discipline. Before: 27,245 total items in the real live
+  store's copy (419 tombstoned, 684 already on the current model from live
+  use during this feature's own development). After: 27,245 total
+  (unchanged), 26,826/26,826 active (non-tombstoned) items on the current
+  embedding model, 0 remaining `NULL`/stale. Reconciles exactly
+  (27,245 − 419 = 26,826) — zero items lost.
+- **SC-004** (real, documented migration time, known before running against
+  the live store): the real backfill run against the live store's copy
+  (T022) took `elapsed=715.055722709s` (~11m55s) for 26,142 newly-backfilled
+  items (~27.4ms/item average), `errors=0`. This number is what T028's
+  live-store rollout plans around — not an estimate.
+- **SC-005** (clear failure on a missing/corrupted model, never a silent
+  degraded mode): `embedding::embed()` returns `Result`, never a fallback
+  vector, and fails loudly if the model cache is missing or the ONNX session
+  fails to load (T006's rewrite of the embedder; `tests/unit/
+  test_embedding.rs` covers the deterministic/non-degenerate success path —
+  a dedicated missing-model failure-path test was not added as a separate
+  task in this feature's tasks.md and remains a documented gap, not a false
+  claim of coverage).

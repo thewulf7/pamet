@@ -569,7 +569,7 @@ fn apply_summary_created(store: &Store, event: &Event, payload: &serde_json::Val
                     event.occurred_at
                 ],
             )?;
-            crate::services::embedding::upsert_vector_row(conn, &summary_item_id, &embedding)?;
+            crate::services::embedding::upsert_vector_row(conn, summary_item_id, &embedding)?;
             conn.execute(
                 "INSERT INTO memory_items_fts (id, content) VALUES (?1, ?2)",
                 params![summary_item_id, summary_content],

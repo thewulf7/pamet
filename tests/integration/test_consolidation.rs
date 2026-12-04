@@ -237,8 +237,8 @@ fn confirmed_summary_replaces_originals_in_recall_sc005() {
 /// in `write_policy`'s contradiction-eligible band (CONTRADICTION_SIMILARITY_FLOOR
 /// 0.30 <= sim < LOW_CONFIDENCE_THRESHOLD 0.5 — T041 lowered the floor from
 /// 0.35 to 0.30, see write_policy.rs's doc comment on the constant — so they
-/// are NOT also clustered by `cluster_items()`, which only unions pairs
-/// >= 0.5): real measured sim ≈ 0.449, 2 shared tokens ("owns"/"work" —
+/// are NOT also clustered by `cluster_items()`, which only unions pairs at or
+/// above 0.5: real measured sim ≈ 0.449, 2 shared tokens ("owns"/"work" —
 /// meets `detect_contradiction`'s `shared >= 2`), candidate B contains
 /// contradiction markers ("actually"/"now").
 #[test]
@@ -267,8 +267,8 @@ fn contradicting_facts_are_flagged_for_review_not_auto_resolved_t048() {
         &embedding::embed(FACT_B).unwrap(),
     );
     assert!(
-        sim >= write_policy::CONTRADICTION_SIMILARITY_FLOOR
-            && sim < consolidation::CLUSTER_SIMILARITY_THRESHOLD,
+        (write_policy::CONTRADICTION_SIMILARITY_FLOOR..consolidation::CLUSTER_SIMILARITY_THRESHOLD)
+            .contains(&sim),
         "fixture wording must land in [{}, {}), got {sim}",
         write_policy::CONTRADICTION_SIMILARITY_FLOOR,
         consolidation::CLUSTER_SIMILARITY_THRESHOLD

@@ -27,7 +27,7 @@ fn register_sqlite_vec_once() {
     static REGISTERED: std::sync::Once = std::sync::Once::new();
     REGISTERED.call_once(|| unsafe {
         let raw_ext: rusqlite::auto_extension::RawAutoExtension =
-            std::mem::transmute(sqlite_vec::sqlite3_vec_init as usize);
+            std::mem::transmute(sqlite_vec::sqlite3_vec_init as *const () as usize);
         rusqlite::auto_extension::register_auto_extension(raw_ext).expect(
             "sqlite-vec auto_extension registration must succeed — a failure here \
                          means every subsequent vector operation would silently have no vec0 \

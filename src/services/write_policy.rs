@@ -12,20 +12,20 @@ pub const MERGE_SIMILARITY_THRESHOLD: f32 = 0.85;
 /// T041 (feature 009): **polarity flipped and value lowered** from the
 /// original 0.35/"confident supersede when BELOW this" design. That
 /// original polarity was a compensating hack for the old hashed-BoW
-/// embedder's unreliable similarity scores — low similarity + token-overlap
-/// + a contradiction marker was the diagnostic combination back then,
-/// because the embedder itself couldn't be trusted to say "same topic."
-/// A real sentence embedder *can* be trusted for that: once it says a
-/// candidate is topically related to the best match (sim above this floor)
-/// **and** `detect_contradiction()`'s keyword/marker heuristic also fires,
-/// that combination is the strong signal it's a genuine correction to the
-/// same fact — not an ambiguous case needing review. Real measured values
-/// (see tasks.md T041): genuinely distinct topics top out ~0.22; genuine
-/// corrections (same fact, new value, explicit marker) score 0.33-0.93
-/// depending on phrasing terseness. 0.30 sits with margin above the
-/// distinct-topic ceiling and below the lowest measured genuine-correction
-/// score, so `sim >= CONTRADICTION_SIMILARITY_FLOOR` (not `<`, see
-/// `evaluate()`) is now the confident-supersede test.
+/// embedder's unreliable similarity scores: low similarity, combined with
+/// token-overlap and a contradiction marker, was the diagnostic combination
+/// back then, because the embedder itself couldn't be trusted to say "same
+/// topic." A real sentence embedder *can* be trusted for that: once it says
+/// a candidate is topically related to the best match (sim above this
+/// floor) **and** `detect_contradiction()`'s keyword/marker heuristic also
+/// fires, that combination is the strong signal it's a genuine correction
+/// to the same fact, not an ambiguous case needing review. Real measured
+/// values (see tasks.md T041): genuinely distinct topics top out ~0.22;
+/// genuine corrections (same fact, new value, explicit marker) score
+/// 0.33-0.93 depending on phrasing terseness. 0.30 sits with margin above
+/// the distinct-topic ceiling and below the lowest measured genuine-
+/// correction score, so `sim >= CONTRADICTION_SIMILARITY_FLOOR` (not `<`,
+/// see `evaluate()`) is now the confident-supersede test.
 pub const CONTRADICTION_SIMILARITY_FLOOR: f32 = 0.30;
 /// T044 (feature 009): lowered from 0.5. Real measured data across 8
 /// true-near-duplicate pairs (same fact, varied phrasing, no contradiction
@@ -152,8 +152,7 @@ pub fn evaluate(store: &Store, candidate: &Candidate) -> Result<PolicyOutcome> {
     // not similar enough to confidently merge -> low-confidence review
     // (FR-004), unless the user explicitly asked to remember it verbatim.
     if !candidate.explicit_remember
-        && max_similarity >= LOW_CONFIDENCE_THRESHOLD
-        && max_similarity < MERGE_SIMILARITY_THRESHOLD
+        && (LOW_CONFIDENCE_THRESHOLD..MERGE_SIMILARITY_THRESHOLD).contains(&max_similarity)
     {
         return Ok(PolicyOutcome {
             decision: Decision::Review,
