@@ -519,7 +519,7 @@ HIGH first (no CRITICAL findings this pass).
   regression clean except the two already-documented T042-class timing
   flakes (confirmed unrelated via isolated re-runs, not a T043 side
   effect).
-- [ ] T044 Recalibrate `write_policy::MERGE_SIMILARITY_THRESHOLD` (0.85) and
+- [X] T044 Recalibrate `write_policy::MERGE_SIMILARITY_THRESHOLD` (0.85) and
   `LOW_CONFIDENCE_THRESHOLD` (0.5) for the real embedder's similarity
   distribution, per T041's own explicitly-deferred note ("tracked as a new
   follow-up, not yet task-numbered") (contradicts — feature 005's own
@@ -536,3 +536,32 @@ HIGH first (no CRITICAL findings this pass).
   as a side effect — broader blast radius than T041 (every merge/near-dup
   decision system-wide, not just the contradiction path), which is exactly
   why T041 deliberately did not bundle this fix in.
+  **Done.** Real measured data: 8 true-near-duplicate pairs (same fact,
+  varied phrasing, no contradiction marker) score 0.44-0.79; 8
+  true-distinct-topic pairs top out at 0.22 — clean separation around
+  0.30. **Lowered `LOW_CONFIDENCE_THRESHOLD` 0.5 → 0.30** (same value as
+  `CONTRADICTION_SIMILARITY_FLOOR`, grounded in the same real separation):
+  nothing genuinely related now falls through un-flagged to `Store`.
+  **Deliberately left `MERGE_SIMILARITY_THRESHOLD` at 0.85** — the
+  near-duplicate range (0.44-0.79) is too wide to safely auto-merge
+  without real over-merging risk; landing in `Review` (safe, reversible)
+  is the right outcome until there's strong evidence a lower auto-merge
+  bar is safe. Eval harness before/after: still 11/12 (`update_supersession`
+  stayed 3/3), no new regression.
+  **Found and fixed a real, dangerous side effect during verification**:
+  `consolidation.rs`'s `cluster_items()` had been silently reusing the
+  exact same `write_policy::LOW_CONFIDENCE_THRESHOLD` constant for its own,
+  unrelated clustering decision — lowering it for write-time near-dup
+  detection also widened consolidation's clustering net, which started
+  sweeping a genuine contradiction fixture
+  (`contradicting_facts_are_flagged_for_review_not_auto_resolved_t048`)
+  into a cluster *before* `flag_contradictions()` ever saw it, silently
+  bypassing the review gate FR-003/US1-AC2 requires — caught by the full
+  regression suite, not assumed safe. **Fixed by decoupling**: added a new
+  `pub const CLUSTER_SIMILARITY_THRESHOLD: f32 = 0.5` in `consolidation.rs`
+  (preserving the old numeric behavior exactly, independent of whatever
+  `write_policy`'s own threshold is from now on) and updated
+  `cluster_items()` + the T048 test's own sanity-check assertion to
+  reference it instead. Full `cargo test --release --no-fail-fast`: all
+  green except the two already-documented T042-class timing flakes
+  (confirmed via isolated re-runs, unrelated to this change).

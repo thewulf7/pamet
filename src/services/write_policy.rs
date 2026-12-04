@@ -27,7 +27,27 @@ pub const MERGE_SIMILARITY_THRESHOLD: f32 = 0.85;
 /// score, so `sim >= CONTRADICTION_SIMILARITY_FLOOR` (not `<`, see
 /// `evaluate()`) is now the confident-supersede test.
 pub const CONTRADICTION_SIMILARITY_FLOOR: f32 = 0.30;
-pub const LOW_CONFIDENCE_THRESHOLD: f32 = 0.5;
+/// T044 (feature 009): lowered from 0.5. Real measured data across 8
+/// true-near-duplicate pairs (same fact, varied phrasing, no contradiction
+/// marker) and 8 true-distinct-topic pairs (tasks.md T044): near-duplicates
+/// score 0.44-0.79; distinct topics top out at 0.22. At the old value
+/// (0.5), several genuine near-duplicates (e.g. 0.437, 0.44) scored
+/// *below* this floor and so never entered the ambiguous/review band at
+/// all — they fell straight through to `Decision::Store` as if they were
+/// brand-new, unrelated facts, silently duplicating existing knowledge
+/// (a real regression to feature 005's own near-duplicate-merge intent,
+/// caused by the real embedder's lower typical similarity for paraphrases
+/// vs. the old hashed-BoW placeholder). 0.30 — the same value as
+/// `CONTRADICTION_SIMILARITY_FLOOR`, grounded in the same real
+/// distinct-vs-related separation — ensures nothing genuinely related
+/// ever falls through unflagged again. `MERGE_SIMILARITY_THRESHOLD` is
+/// deliberately left at 0.85, NOT lowered to match: the measured
+/// near-duplicate range (0.44-0.79) is wide enough that auto-merging
+/// anything above a lower bar risks silently merging related-but-distinct
+/// facts with no human check — landing them in `Review` instead (safe,
+/// reversible, no data loss) is the right outcome until there's strong
+/// evidence a lower auto-merge bar is safe.
+pub const LOW_CONFIDENCE_THRESHOLD: f32 = 0.30;
 
 pub struct Candidate {
     pub content: String,

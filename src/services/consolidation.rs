@@ -13,6 +13,24 @@ use chrono::Utc;
 use rusqlite::params;
 use uuid::Uuid;
 
+/// T044 (feature 009): deliberately **decoupled** from
+/// `write_policy::LOW_CONFIDENCE_THRESHOLD` — they used to be the same
+/// constant (both 0.5), which looked like reuse but was actually a
+/// dangerous accidental coupling. Lowering `LOW_CONFIDENCE_THRESHOLD` to
+/// 0.30 (T044's own real fix, for write-time near-duplicate detection) would
+/// have *also* lowered this clustering bar, since `cluster_items()` used to
+/// reference that same constant — making consolidation sweep genuine
+/// contradictions into a cluster *before* `flag_contradictions()` ever sees
+/// them (confirmed via a real regression:
+/// `contradicting_facts_are_flagged_for_review_not_auto_resolved_t048`
+/// started failing, because the fixture's sim≈0.449 crossed the lowered
+/// 0.30 bar and got clustered instead of flagged). That would silently
+/// resolve a contradiction FR-003/US1-AC2 explicitly requires to always go
+/// to review, never auto-resolve — this constant exists specifically to
+/// keep consolidation's clustering aggressiveness exactly where it was
+/// before T044, independent of whatever write_policy's own threshold does.
+pub const CLUSTER_SIMILARITY_THRESHOLD: f32 = 0.5;
+
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct ConsolidationSummary {
     pub run_id: String,
@@ -277,8 +295,11 @@ fn active_unconsolidated_items(store: &Store) -> Result<Vec<MemoryItem>> {
 /// items can never be >= `MERGE_SIMILARITY_THRESHOLD` similar to each other.
 /// The items consolidation needs to catch are the ones write-time policy
 /// deliberately left as separate rows — explicit-remember writes landing in
-/// the 0.5-0.85 ambiguous band bypass the review gate and are stored verbatim
+/// the ambiguous band bypass the review gate and are stored verbatim
 /// (write_policy.rs `evaluate`, `!candidate.explicit_remember` guard).
+/// T044: uses `CLUSTER_SIMILARITY_THRESHOLD` (this module's own constant,
+/// deliberately decoupled from `write_policy::LOW_CONFIDENCE_THRESHOLD` —
+/// see that constant's doc comment for why).
 fn cluster_items(items: &[MemoryItem]) -> Vec<Cluster> {
     let n = items.len();
     let mut parent: Vec<usize> = (0..n).collect();
@@ -300,7 +321,7 @@ fn cluster_items(items: &[MemoryItem]) -> Vec<Cluster> {
     for i in 0..n {
         for j in (i + 1)..n {
             let sim = embedding::cosine_similarity(&items[i].embedding, &items[j].embedding);
-            if sim >= write_policy::LOW_CONFIDENCE_THRESHOLD {
+            if sim >= CLUSTER_SIMILARITY_THRESHOLD {
                 union(&mut parent, i, j);
             }
         }

@@ -245,7 +245,7 @@ fn confirmed_summary_replaces_originals_in_recall_sc005() {
 fn contradicting_facts_are_flagged_for_review_not_auto_resolved_t048() {
     use pamet::services::embedding;
     use pamet::services::events;
-    use pamet::services::write_policy;
+    use pamet::services::{consolidation, write_policy};
 
     const FACT_A: &str = "jordan owns the payments integration work";
     const FACT_B: &str = "actually someone else now owns that work";
@@ -253,17 +253,25 @@ fn contradicting_facts_are_flagged_for_review_not_auto_resolved_t048() {
     let store = Store::open_in_memory().unwrap();
 
     // Sanity: confirm the wording actually lands in the intended band before
-    // relying on it (CONTRADICTION_SIMILARITY_FLOOR <= sim < LOW_CONFIDENCE_THRESHOLD).
+    // relying on it: CONTRADICTION_SIMILARITY_FLOOR <= sim <
+    // CLUSTER_SIMILARITY_THRESHOLD. T044 note: the upper bound here is
+    // deliberately `consolidation::CLUSTER_SIMILARITY_THRESHOLD`, not
+    // `write_policy::LOW_CONFIDENCE_THRESHOLD` — those two used to be the
+    // same constant (both 0.5) until T044 decoupled them specifically
+    // because reusing one for both purposes let a lowered write-time
+    // threshold silently widen consolidation's clustering net too, which
+    // is exactly the regression this test caught in T044's own session
+    // (see consolidation.rs's `CLUSTER_SIMILARITY_THRESHOLD` doc comment).
     let sim = embedding::cosine_similarity(
         &embedding::embed(FACT_A).unwrap(),
         &embedding::embed(FACT_B).unwrap(),
     );
     assert!(
         sim >= write_policy::CONTRADICTION_SIMILARITY_FLOOR
-            && sim < write_policy::LOW_CONFIDENCE_THRESHOLD,
+            && sim < consolidation::CLUSTER_SIMILARITY_THRESHOLD,
         "fixture wording must land in [{}, {}), got {sim}",
         write_policy::CONTRADICTION_SIMILARITY_FLOOR,
-        write_policy::LOW_CONFIDENCE_THRESHOLD
+        consolidation::CLUSTER_SIMILARITY_THRESHOLD
     );
 
     for (id, text) in [("item-a", FACT_A), ("item-b", FACT_B)] {
