@@ -3,6 +3,70 @@
 All notable changes to Pamet are documented here. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); versions are tagged on `master`.
 
+## [0.7.0] — 2026-12-04
+
+Feature 008: deterministic per-cluster n-gram model for consolidation
+summaries. Feature 009: real local semantic embedding + `sqlite-vec` search,
+replacing the MVP's hashed bag-of-words placeholder.
+
+### Added
+- **Feature 008 — Deterministic Per-Cluster N-gram Model**: consolidation's
+  summary generation now builds a real, deterministic n-gram model per
+  cluster (`pamet gram generate`/`pamet gram show`) instead of a fixed
+  template — same-seed output is byte-for-byte reproducible, never fabricates
+  out-of-vocabulary tokens, and stops early rather than inventing content on
+  sparse clusters. Fully event-sourced (`cluster_gram_model_built`, replayable
+  byte-for-byte on both backends — verified against a real consolidated copy
+  of this project's own live store, not just a synthetic fixture).
+  **Real bug found and fixed during implementation**: any pre-existing Pamet
+  database rejected the new `cluster_gram_model_built` event type outright
+  (the `events.event_type` `CHECK` constraint is baked in at table-creation
+  time) — fixed with an idempotent schema migration run on every
+  `Store::open()`, verified against a real copy of the live 61,908-event
+  store.
+- **Feature 009 — Real Semantic Memory Search**: replaces the MVP's frozen
+  hashed bag-of-words embedding (4096-dim FNV-1a buckets, no real semantic
+  content) with a real local sentence-embedding model
+  (`all-MiniLM-L6-v2`, 384-dim, via `ort`/ONNX Runtime) and replaces the
+  brute-force cosine scan with `sqlite-vec`'s native `vec0` KNN index. One-time
+  setup: `pamet embedding fetch-model` (the only command in this CLI that
+  touches the network, idempotent). Existing stores get a one-time
+  `pamet embedding backfill` to re-derive real embeddings for pre-existing
+  rows (idempotent, resumable, event-sourced).
+  Real measured numbers against this project's own ~27,000-item live store:
+  paraphrase/synonym recall confirmed on genuine zero-shared-word pairs (not
+  possible with the old hashed-BoW representation by construction);
+  `recall()` latency grew sub-linearly from ~17ms (hundreds of items) to
+  ~54ms (26,826 items), versus the old brute-force scan's documented
+  ~500ms+ at only 10,000 items; the real live-store backfill took ~9m12s
+  with zero items lost (independently verified, not just the command's own
+  summary line). Full numbers in `specs/009-local-embedding-search/spec.md`'s
+  Results section.
+
+### Fixed
+- **Two real correctness bugs found during this feature's own convergence
+  passes, both pre-dating feature 009 but only surfaced by swapping in a
+  real embedder**:
+  - `write_policy.rs`'s write-time near-duplicate/contradiction check
+    inherited feature 005's "zero keyword overlap implies zero similarity"
+    shortcut, true for the old hashed-BoW embedder but false for a real
+    sentence embedder — a genuine zero-shared-word near-duplicate (real
+    cosine similarity 0.588) was silently stored as a brand-new fact
+    instead of being flagged for review. Fixed by deriving the write-time
+    candidate set from `sqlite-vec`'s own KNN search (sub-linear) alongside
+    the keyword prefilter.
+  - `merge_into()` (and its replay mirror) updated a merged item's content
+    and keyword index but never refreshed its stored embedding — a merged
+    item's semantic representation stayed frozen at its pre-merge text
+    indefinitely. Fixed to re-embed on merge, live and in replay, matching
+    the pattern `consolidation.rs`'s summary promotion already used.
+
+### Known gaps (documented, not silent)
+- SC-005 (clear failure on a missing/corrupted embedding model) and
+  `embedding_backfill`'s per-item error-counting path are now covered by
+  dedicated automated tests added during convergence; both were previously
+  verified only manually/by reasoning.
+
 ## [0.6.0] — 2026-11-26
 
 Feature 006: memory pipeline quality improvements. Fixes five issues found
