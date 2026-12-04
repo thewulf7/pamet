@@ -45,12 +45,30 @@ This repo implements:
     `NotPending` errors on any cluster with > 1 member — fixed with `SELECT DISTINCT`.
   - *Dead code removal*: five dormant Postgres branches in `review.rs` removed; that file is
     now SQLite-only (the rest of the codebase keeps the `postgres-backend` feature flag).
+- **Feature 009: Real Semantic Memory Search** — replaces the MVP's interim hashed
+  bag-of-words embedding with a real, frozen, local sentence-embedding model
+  (`all-MiniLM-L6-v2` via `ort`/ONNX Runtime, 384-dim) and replaces the brute-force
+  cosine-similarity scan with `sqlite-vec`'s native `vec0` KNN index. One-time setup:
+  `pamet embedding fetch-model` downloads and checksum-verifies the model into
+  `~/.cache/pamet/models/` (the only command in this CLI that touches the network —
+  idempotent, safe to re-run). Existing stores need `pamet embedding backfill` once
+  to re-derive real embeddings for pre-existing rows (idempotent, resumable,
+  event-sourced — each backfilled item emits an `embedding_backfilled` event, so a
+  replay from the event log never re-runs the model). Real measured numbers against
+  this project's own ~27,000-item live store: backfill took ~12 minutes
+  (~27ms/item), zero items lost; `recall()` latency grew sub-linearly from
+  ~17ms (hundreds of items) to ~54ms (26,826 items) — see
+  `specs/009-local-embedding-search/spec.md`'s Results section for the full numbers.
 
 ## Build & run
 
 ```sh
 cargo build --release
 cargo test
+
+# One-time setup for the real local embedding model (feature 009) — the only
+# command here that touches the network; safe to re-run, idempotent.
+./target/release/pamet --db ~/.hermes/pamet/memory.db embedding fetch-model
 
 # Optional: Postgres+pgvector backend (default build stays fully offline/dependency-free)
 cargo build --release --features postgres-backend
@@ -117,3 +135,8 @@ against a true no-memory baseline).
 - `specs/005-fix-pamet-write/` — same artifact set for the write-policy pre-filter fix.
 - `specs/006-memory-pipeline-quality/` — same artifact set for the pipeline quality improvements
   (feature 006, v0.6.0).
+- `specs/008-deterministic-gram-model/` — same artifact set for the deterministic n-gram
+  consolidation-summary model.
+- `specs/009-local-embedding-search/` — same artifact set for the real local embedding model +
+  `sqlite-vec` search (see its `spec.md` Results section for real measured SC-001..SC-005
+  numbers against this project's own live store).

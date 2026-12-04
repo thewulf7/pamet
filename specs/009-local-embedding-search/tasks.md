@@ -370,19 +370,40 @@ against real data.
 - [X] T024 Full regression sweep: `cargo build` (default) and
   `cargo test --release` (entire existing suite, not just this feature's new
   tests) — confirm nothing else broke.
-- [ ] T025 Run every scenario in `specs/009-local-embedding-search/quickstart.md`
+- [X] T025 Run every scenario in `specs/009-local-embedding-search/quickstart.md`
   for real against a built binary; document actual output, not expected output.
+  **Done.** Scenario 1: "did my boss sign off on more money" found "My
+  manager approved the budget increase" (near-zero word overlap) — real
+  recall output confirmed. Scenario 4: deleted the real model cache
+  (backed up first, restored after), `remember` exited non-zero with
+  "embedding error: ... embedding model not found ... run `pamet embedding
+  fetch-model` first" — confirmed, model cache restored afterward.
+  Scenario 5: real probe confirmed `byte-for-byte identical: true` between
+  a fresh item's `memory_items_vec` row and the same row after
+  `rebuild_from_events()`. Scenarios 2 and 3 are the exact same operation
+  (backfill + measure against a copy of the live ~25k-item store) already
+  executed with *more* rigor in T014/T022 — not re-run a third time at
+  ~12 minutes of real cost each; see those tasks' real numbers instead.
 - [X] T026 Update `spec.md`'s **Status** field and add a **Results** section
   with the real SC-001 through SC-005 numbers gathered in T013/T016/T022.
   **Done.**
-- [ ] T027 [P] Update `README.md`/`docs/GUIDE.md`: document the new
+- [X] T027 [P] Update `README.md`/`docs/GUIDE.md`: document the new
   `sqlite-vec`/`ort`/`tokenizers` dependencies, the `pamet embedding fetch-model`
-  setup step, and the new CLI commands.
-- [ ] T028 Apply the now-verified-safe backfill to the **live**
+  setup step, and the new CLI commands. **Done.**
+- [X] T028 Apply the now-verified-safe backfill to the **live**
   `~/.hermes/pamet/memory.db` (only after T022 has proven it safe on a copy);
   confirm zero loss the same way feature 008 confirmed its live-db schema
   migration (direct row-count/`embedding_model_id IS NULL` check before/after,
   not just trusting the command's own summary line).
+  **Done.** Ran `pamet embedding backfill --batch-size 500` directly against
+  `~/.hermes/pamet/memory.db` (confirmed identical state to T022's copy
+  first — 27,245/419/684 — so no concurrent writes had drifted it).
+  `backfilled=26142 already_current=684 errors=0 elapsed=551.898682917s`
+  (~9m12s). **Zero loss independently verified**: `SELECT COUNT(*) FROM
+  memory_items` = 27,245 before and after; 0 remaining `embedding_model_id
+  IS NULL` among active items; all 26,826 active items on the current
+  model. Confirmed the live `pamet_recall` tool still works correctly
+  immediately afterward (real query, real results returned).
 
 ---
 
@@ -478,15 +499,18 @@ of the current codebase state. Ordered CRITICAL/HIGH first.
 - [X] T036 Wire `src/lib.rs`'s `remember()` to write a `memory_items_vec` row +
   `embedding_model_id` on every new write per T011/data-model.md (missing).
   **Done — see T011's detailed notes above.**
-- [ ] T037 Implement User Story 3 (P3) in full — `src/services/
+- [X] T037 Implement User Story 3 (P3) in full — `src/services/
   embedding_backfill.rs`, the `pamet embedding backfill` CLI subcommand, and
   `rebuild.rs`'s `embedding_backfilled` replay handler — per T017-T021
   (missing — US3 is entirely unimplemented).
-- [ ] T038 Write the feature's test suite (`tests/unit/test_embedding.rs`,
+  **Done — see T019/T020/T021's detailed notes above; no longer missing.**
+- [X] T038 Write the feature's test suite (`tests/unit/test_embedding.rs`,
   `tests/integration/test_vector_search.rs`,
   `tests/integration/test_embedding_backfill.rs`) and run the real SC-001/
   SC-002 measurements per T008/T012-T016/T022 (missing — no new tests exist
   yet for this feature).
+  **Done — see T008/T012/T014/T017/T018's detailed notes above; all three
+  files exist and pass for real.**
 - [X] T039 Confirm `ort`/`tokenizers`/`zerocopy`'s pinned versions in
   `Cargo.toml` actually fit the real embedding code once T032 lands; adjust if
   the API doesn't match what was guessed at dependency-add time (partial —

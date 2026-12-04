@@ -16,8 +16,25 @@ cargo build --release --features mcp
 ```
 
 Binaries land in `target/release/`:
-- `pamet` — the CLI (`remember`, `recall`, `outcome`, `review`, `forget`, `export-log`, `migrate`).
+- `pamet` — the CLI (`remember`, `recall`, `outcome`, `review`, `forget`, `export-log`, `migrate`,
+  `embedding fetch-model`/`embedding backfill`, `consolidate`, `eval`).
 - `pamet-mcp` — the MCP server (stdio transport), only with `--features mcp`.
+
+**One-time setup (feature 009, do this before the first `remember`/`recall`)**: `pamet` needs a
+real local embedding model on disk — `remember`/`recall` fail clearly (never silently) if it's
+missing. Fetch it once per machine:
+
+```sh
+pamet --db ./pamet.db embedding fetch-model
+```
+
+This downloads and checksum-verifies `all-MiniLM-L6-v2` (ONNX, ~90MB) into
+`~/.cache/pamet/models/` — the only command in this CLI that touches the network. Idempotent,
+safe to re-run (reports `(already current)` if nothing changed). If you're upgrading an
+*existing* store that predates feature 009, also run `pamet --db ./pamet.db embedding backfill`
+once to re-derive real embeddings for every pre-existing memory (batched, idempotent, resumable
+if interrupted — see `specs/009-local-embedding-search/spec.md`'s Results section for real
+measured timing against this project's own ~27,000-item store).
 
 ## 2. Using the CLI directly
 
