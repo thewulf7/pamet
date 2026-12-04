@@ -18,6 +18,19 @@ const MIN_SIMILARITY: f32 = 0.15;
 
 pub fn search(store: &Store, query: &str, limit: usize) -> Result<Vec<RankedCandidate>> {
     let query_vec = embedding::embed(query)?;
+    search_by_vector(store, &query_vec, limit)
+}
+
+/// Same KNN search as `search()`, but against an already-computed embedding
+/// vector rather than re-embedding text. Lets callers that already hold a
+/// real embedding (e.g. `write_policy::evaluate()`, which embeds the
+/// candidate's own content once) reuse it for candidate discovery instead of
+/// paying a second real `embed()` call for the same text (T045).
+pub fn search_by_vector(
+    store: &Store,
+    query_vec: &[f32],
+    limit: usize,
+) -> Result<Vec<RankedCandidate>> {
     let mut scored: Vec<(String, f32)> = Vec::new();
     match &store.backend {
         Backend::Sqlite(conn) => {
@@ -53,7 +66,7 @@ pub fn search(store: &Store, query: &str, limit: usize) -> Result<Vec<RankedCand
         #[cfg(feature = "postgres-backend")]
         Backend::Postgres(pool) => {
             let mut conn = pool.get()?;
-            let vector = pgvector::Vector::from(query_vec);
+            let vector = pgvector::Vector::from(query_vec.to_vec());
             // `<=>` is pgvector's cosine-distance operator; similarity =
             // 1 - distance. Filtering and ordering happen in SQL (backed by
             // the ivfflat index on this column, schema.rs) so only `limit`

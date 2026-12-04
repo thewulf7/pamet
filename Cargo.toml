@@ -143,3 +143,15 @@ path = "tests/unit/test_gram_model.rs"
 [[test]]
 name = "integration_gram_replay"
 path = "tests/integration/test_gram_replay.rs"
+
+[[test]]
+name = "integration_write_policy_semantic_dedup"
+path = "tests/integration/test_write_policy_semantic_dedup.rs"
+
+[[test]]
+name = "unit_embedding_missing_model"
+path = "tests/unit/test_embedding_missing_model.rs"
+
+[[test]]
+name = "integration_embedding_backfill_error_path"
+path = "tests/integration/test_embedding_backfill_error_path.rs"

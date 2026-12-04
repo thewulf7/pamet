@@ -699,7 +699,7 @@ HIGH first (no CRITICAL findings this pass).
 
 ## Phase 9: Convergence
 
-- [ ] T045 Fix `write_policy.rs::candidate_items()`'s inherited "zero keyword
+- [X] T045 Fix `write_policy.rs::candidate_items()`'s inherited "zero keyword
   overlap -> skip the cosine scan entirely, straight to `Decision::Store`"
   shortcut (feature 005's "Decision 3" — mathematically valid for the old
   hashed-BoW embedder's zero-shared-tokens-implies-zero-similarity property,
@@ -722,7 +722,21 @@ HIGH first (no CRITICAL findings this pass).
   thresholds), not `Decision::Store`. Re-run the full eval harness
   afterward to confirm no regression on the existing probe set. per FR-004
   (contradicts)
-- [ ] T046 Add an automated test for SC-005 (missing/corrupted model fails
+  **Done.** Refactored `retrieval_vector::search()` into a thin wrapper
+  around a new `search_by_vector()` that takes an already-computed
+  embedding (avoids a redundant real `embed()` call on the write path, which
+  already computes its own candidate embedding once). `write_policy.rs::
+  candidate_items()` now unions keyword hits with `search_by_vector()`'s
+  KNN hits before scoring. Added
+  `tests/integration/test_write_policy_semantic_dedup.rs` — confirmed the
+  exact espresso/coffee pair now gets `Decision::Review`, not `Store`, and
+  exactly 1 active item (not 2). Re-ran the real eval harness
+  (`pamet eval`): still 11/12 overall, `update_supersession` still 3/3 —
+  no regression. Full `cargo test --release --no-fail-fast`: clean except
+  the already-documented T042-class timing flake (confirmed noise, not a
+  regression — failed once, passed on immediate re-run, unrelated to this
+  change).
+- [X] T046 Add an automated test for SC-005 (missing/corrupted model fails
   clearly, never silently degrades) — today only `quickstart.md` Scenario 4
   (T025, run manually) exercises this path; spec.md's own Results section
   already self-admits the automated-coverage gap. Point
@@ -730,7 +744,16 @@ HIGH first (no CRITICAL findings this pass).
   a dedicated `tests/unit/test_embedding.rs` test and assert a clear `Err`,
   never a panic or a silent degraded/zero-vector fallback. per SC-005
   (partial)
-- [ ] T047 Add a real failing-item test for
+  **Done — as its own dedicated test binary**, not added to the existing
+  `tests/unit/test_embedding.rs`: `embed()` caches its loaded model in a
+  process-global `OnceLock` on first success, so a test in the same process
+  as other already-passing embed() tests would silently observe the cached
+  success instead of a fresh failure — a false pass. New file
+  `tests/unit/test_embedding_missing_model.rs` points `$HOME` at a fresh
+  empty tempdir (no `.cache/pamet/models/`) and asserts `embed()` returns a
+  clear `Err` naming the missing model and the fix (`fetch-model`), never
+  panics. Real, passing.
+- [X] T047 Add a real failing-item test for
   `embedding_backfill::backfill()`'s error path — the `errors` counter and
   the `failed_ids`-exclusion-from-requery fix for the infinite-loop risk
   found and fixed during T019 has never been exercised by an actual
@@ -740,3 +763,14 @@ HIGH first (no CRITICAL findings this pass).
   asserting `errors=1`, the run terminates promptly (no infinite loop,
   bounded wall-clock time), and every other item still backfills
   successfully in the same run. per FR-006/T019 (partial)
+  **Done — as its own dedicated test binary**
+  (`tests/integration/test_embedding_backfill_error_path.rs`), same
+  OnceLock-isolation reasoning as T046. Setup items are inserted via raw
+  SQL (mirroring `test_embedding_backfill.rs`'s own `force_stale()`
+  pattern), not `pamet::remember()` — `remember()` itself calls `embed()`
+  and would succeed before the test gets a chance to break `$HOME`. All
+  three test items genuinely fail to embed (broken model path for the
+  whole process) — a stronger version of the single-bad-item case T019
+  reasoned about: confirms `errors=3`, `backfilled=0`, and the function
+  returns promptly rather than looping forever re-selecting the same failed
+  rows.

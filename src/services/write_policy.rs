@@ -71,7 +71,7 @@ pub struct PolicyOutcome {
 /// the caller (`remember()` in lib.rs), which always supplies a real event id.
 pub fn evaluate(store: &Store, candidate: &Candidate) -> Result<PolicyOutcome> {
     let embedding_vec = embedding::embed(&candidate.content)?;
-    let active_items = candidate_items(store, candidate)?;
+    let active_items = candidate_items(store, candidate, &embedding_vec)?;
 
     let mut best_match: Option<(f32, MemoryItem)> = None;
     for item in &active_items {
@@ -183,25 +183,46 @@ pub fn evaluate(store: &Store, candidate: &Candidate) -> Result<PolicyOutcome> {
 }
 
 /// T002/T003 (feature 005): narrow the near-duplicate candidate set with the
-/// existing keyword index (same tokenizer `embedding::embed()` hashes on —
-/// research.md Decision 1: a pair scoring above any meaningful cosine
-/// threshold necessarily shares tokens for this hashed-bag-of-words
-/// embedder, so this is not a lossy approximation at the decisive
-/// merge/contradiction bands) before running the expensive exact scan.
-/// Falls through to the full table only if the keyword index itself can't
-/// be queried (defensive — keeps the old full-scan behavior as a fallback
-/// rather than ever silently treating a query error as "no candidates").
-fn candidate_items(store: &Store, candidate: &Candidate) -> Result<Vec<MemoryItem>> {
+/// existing keyword index before running the expensive exact scan, UNIONED
+/// (T045, feature 009) with `vec0`'s own KNN search over the candidate's
+/// already-computed embedding. The keyword-only union member is feature
+/// 005's original optimization (research.md Decision 1: for the *old*
+/// hashed-BoW embedder, a pair scoring above any meaningful cosine
+/// threshold necessarily shared tokens, so keyword overlap alone was a safe
+/// proxy). That proxy became **false** once this project swapped in a real
+/// sentence embedder: two genuine near-duplicates can share zero literal
+/// tokens and still score well inside the merge/review bands (confirmed
+/// empirically during feature 009's convergence pass — "the espresso
+/// machine in the break room stopped working" vs. "our coffee maker is
+/// broken", zero shared tokens, real cosine similarity 0.588). The vec0 KNN
+/// branch catches exactly that case, sub-linearly (T014's real
+/// measurement), without reintroducing the quadratic full-table-scan this
+/// prefilter exists to prevent — unlike the old "Decision 3" shortcut, the
+/// candidate set is never unconditionally empty just because the keyword
+/// index found nothing.
+fn candidate_items(
+    store: &Store,
+    candidate: &Candidate,
+    embedding_vec: &[f32],
+) -> Result<Vec<MemoryItem>> {
     const PREFILTER_LIMIT: usize = 200;
+    const VECTOR_PREFILTER_LIMIT: usize = 50;
+
     let keyword_hits =
         crate::services::retrieval_keyword::search(store, &candidate.content, PREFILTER_LIMIT)?;
-    if keyword_hits.is_empty() {
-        // Decision 3: zero keyword overlap implies ~zero cosine similarity
-        // for this embedder — skip the scan entirely rather than comparing
-        // against every item for nothing.
+    let vector_hits = crate::services::retrieval_vector::search_by_vector(
+        store,
+        embedding_vec,
+        VECTOR_PREFILTER_LIMIT,
+    )?;
+
+    let mut ids: std::collections::HashSet<String> =
+        keyword_hits.into_iter().map(|h| h.item_id).collect();
+    ids.extend(vector_hits.into_iter().map(|h| h.item_id));
+
+    if ids.is_empty() {
         return Ok(Vec::new());
     }
-    let ids: Vec<String> = keyword_hits.into_iter().map(|h| h.item_id).collect();
     let quoted = ids
         .iter()
         .map(|id| format!("'{}'", id.replace('\'', "''")))
