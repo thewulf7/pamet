@@ -155,3 +155,7 @@ path = "tests/unit/test_embedding_missing_model.rs"
 [[test]]
 name = "integration_embedding_backfill_error_path"
 path = "tests/integration/test_embedding_backfill_error_path.rs"
+
+[[test]]
+name = "integration_merge_embedding_refresh"
+path = "tests/integration/test_merge_embedding_refresh.rs"

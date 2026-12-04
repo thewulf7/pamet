@@ -236,12 +236,30 @@ fn apply_write_decision(store: &Store, event: &Event, payload: &serde_json::Valu
             let target = target_item_id
                 .as_deref()
                 .expect("merge decision must record target_item_id");
+            // T048 (feature 009 convergence): mirror the live `merge_into()`
+            // fix exactly — replay must stay consistent with the live path
+            // (Constitution Principle I). Re-embeds from the event's own
+            // `candidate_content` (the real text is in the log, same as
+            // `insert_item_from_replay()` already does for Store/Supersede)
+            // rather than needing a payload change, since this is a
+            // re-derivation of a value that was never logged in the first
+            // place (unlike `embedding_backfilled`'s payload, which already
+            // carries the real vector precisely to avoid re-embedding).
+            let embedding = crate::services::embedding::embed(candidate_content)?;
             match &store.backend {
                 Backend::Sqlite(conn) => {
+                    crate::services::embedding::ensure_embedding_model_row(conn)?;
                     conn.execute(
-                        "UPDATE memory_items SET content = ?1 WHERE id = ?2",
-                        params![candidate_content, target],
+                        "UPDATE memory_items SET content = ?1, embedding_json = ?2, \
+                            embedding_model_id = ?3 WHERE id = ?4",
+                        params![
+                            candidate_content,
+                            serde_json::to_string(&embedding)?,
+                            crate::services::embedding::MODEL_ID,
+                            target
+                        ],
                     )?;
+                    crate::services::embedding::upsert_vector_row(conn, target, &embedding)?;
                     conn.execute(
                         "UPDATE memory_items_fts SET content = ?1 WHERE id = ?2",
                         params![candidate_content, target],
@@ -250,9 +268,10 @@ fn apply_write_decision(store: &Store, event: &Event, payload: &serde_json::Valu
                 #[cfg(feature = "postgres-backend")]
                 Backend::Postgres(pool) => {
                     let mut conn = pool.get()?;
+                    let vector = pgvector::Vector::from(embedding);
                     conn.execute(
-                        "UPDATE memory_items SET content = $1 WHERE id = $2",
-                        &[&candidate_content, &target],
+                        "UPDATE memory_items SET content = $1, embedding = $2 WHERE id = $3",
+                        &[&candidate_content, &vector, &target],
                     )?;
                 }
             }

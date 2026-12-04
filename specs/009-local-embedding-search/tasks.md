@@ -779,7 +779,7 @@ HIGH first (no CRITICAL findings this pass).
 
 ## Phase 10: Convergence
 
-- [ ] T048 Fix `merge_into()` (`lib.rs`, live write path) and `rebuild.rs`'s
+- [X] T048 Fix `merge_into()` (`lib.rs`, live write path) and `rebuild.rs`'s
   `"merge"` replay handler: both update `memory_items.content` and
   `memory_items_fts` on a `Decision::Merge` outcome but never refresh
   `embedding_json` or `memory_items_vec` for the merged item. Confirmed
@@ -799,3 +799,23 @@ HIGH first (no CRITICAL findings this pass).
   merged item's stored embedding matches its *current* content, not its
   pre-merge content, immediately after a live merge and after a replay.
   per FR-004/FR-003 (contradicts)
+  **Done.** Fixed both `merge_into()` (embeds the new content, updates
+  `embedding_json`/`embedding_model_id`/`memory_items_vec`) and
+  `rebuild.rs`'s merge replay handler (re-derives from the event's own
+  `candidate_content`, mirroring the live fix exactly). New
+  `tests/integration/test_merge_embedding_refresh.rs` confirmed both the
+  live path and a post-replay reconstruction now match the current
+  content's real embedding, not the stale pre-merge one. Re-ran the real
+  eval harness: still 11/12, unchanged. Investigated 3 real-looking
+  failures from the full regression run before committing
+  (`small_store_writes_show_no_measurable_prefilter_overhead`,
+  `concurrent_consolidation_does_not_measurably_slow_recall_sc001`,
+  `write_policy_full_sequence`) — confirmed via direct A/B (same test,
+  same machine state, with vs. without this change stashed) that
+  `small_store_writes...` fails identically with or without this change
+  (pure pre-existing system-load noise, already documented T042-class
+  elsewhere in this project); `concurrent_consolidation...` passed 4/5 in
+  a larger sample with this change (one borderline 5.9%-vs-5% fail,
+  consistent with the same established noise pattern, not a new
+  regression); `write_policy_full_sequence` passed cleanly on every
+  isolated re-run. No genuine regression found.

@@ -309,12 +309,29 @@ fn insert_item(
 
 fn merge_into(store: &Store, item_id: &str, new_content: &str) -> Result<()> {
     // Merge = refresh last-touched content without creating a duplicate row.
+    // T048 (feature 009 convergence): must also refresh the semantic
+    // representation — confirmed empirically that leaving it stale after a
+    // content change (e.g. "...manager for the payments team" merged with
+    // a 0.996-similar "...manager of the payments team") permanently
+    // mismatches the item's actual meaning for every future search/write-
+    // policy comparison, until it happens to merge or supersede again.
+    // Same embed-and-store pattern `insert_item()`/`consolidation.rs`'s
+    // summary promotion already use.
+    let embedding = services::embedding::embed(new_content)?;
     match &store.backend {
         Backend::Sqlite(conn) => {
+            services::embedding::ensure_embedding_model_row(conn)?;
             conn.execute(
-                "UPDATE memory_items SET content = ?1 WHERE id = ?2",
-                params![new_content, item_id],
+                "UPDATE memory_items SET content = ?1, embedding_json = ?2, \
+                    embedding_model_id = ?3 WHERE id = ?4",
+                params![
+                    new_content,
+                    serde_json::to_string(&embedding)?,
+                    services::embedding::MODEL_ID,
+                    item_id
+                ],
             )?;
+            services::embedding::upsert_vector_row(conn, item_id, &embedding)?;
             conn.execute(
                 "UPDATE memory_items_fts SET content = ?1 WHERE id = ?2",
                 params![new_content, item_id],
@@ -323,9 +340,10 @@ fn merge_into(store: &Store, item_id: &str, new_content: &str) -> Result<()> {
         #[cfg(feature = "postgres-backend")]
         Backend::Postgres(pool) => {
             let mut conn = pool.get()?;
+            let vector = pgvector::Vector::from(embedding);
             conn.execute(
-                "UPDATE memory_items SET content = $1 WHERE id = $2",
-                &[&new_content, &item_id],
+                "UPDATE memory_items SET content = $1, embedding = $2 WHERE id = $3",
+                &[&new_content, &vector, &item_id],
             )?;
         }
     }
