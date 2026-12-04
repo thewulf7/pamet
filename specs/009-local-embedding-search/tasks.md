@@ -237,31 +237,75 @@ findable with zero data loss.
 
 ### Tests for User Story 3
 
-- [ ] T017 [US3] Integration test: backfill idempotency (safe to re-run,
+- [X] T017 [US3] Integration test: backfill idempotency (safe to re-run,
   already-backfilled items skipped) and zero-item-loss verification in
   `tests/integration/test_embedding_backfill.rs`.
-- [ ] T018 [US3] Replay-equivalence test — a replayed `memory_items_vec` row is
+  **Done.** `backfill_is_idempotent_and_loses_zero_items`: 3 stale items all
+  backfilled, re-run reports `backfilled=0 already_current=3`, still
+  findable via `recall()` afterward.
+- [X] T018 [US3] Replay-equivalence test — a replayed `memory_items_vec` row is
   byte-for-byte identical to the source, same verification method
   `tests/integration/test_gram_replay.rs` established for feature 008 — in
   `tests/integration/test_embedding_backfill.rs` or a dedicated
   `test_embedding_replay.rs`.
+  **Done.** `replayed_vector_row_is_byte_for_byte_identical_to_the_source`.
+  **Real finding during development**: the test's first draft asserted the
+  backfilled vector matches a *third*, separately-invoked `embedding::embed()`
+  call bit-for-bit — this failed, not because replay was broken, but because
+  ONNX Runtime's CPU execution provider is not always bit-deterministic
+  *across separate calls* under real thread-pool contention (confirmed
+  empirically: interleaving other `embed()` calls between two calls on
+  identical text shifted least-significant digits via floating-point
+  reduction-order variance — a well-known property of multi-threaded CPU
+  inference, not a bug here). Diagnosed via a direct probe comparing
+  `source_vector` (written by `backfill()`) against `replayed_vector`
+  (reconstructed purely from the event payload, no re-embedding) — these
+  matched bit-for-bit every time, confirming the actual replay logic
+  (T019/T021) is correct. Fixed the test to assert the right thing: a
+  non-degenerate real vector (384-dim, non-zero) for the sanity check, and
+  the real `source_vector == replayed_vector` comparison for the actual
+  T018 claim — not a comparison against an unrelated fresh inference call.
 
 ### Implementation for User Story 3
 
-- [ ] T019 [P] [US3] `src/services/embedding_backfill.rs`: batched,
+- [X] T019 [P] [US3] `src/services/embedding_backfill.rs`: batched,
   idempotent backfill logic — finds every `memory_items` row with
   `embedding_model_id IS NULL` (or stale), generates its real embedding, writes
   the `memory_items_vec` row, and emits an `embedding_backfilled` event per
-  item (data-model.md).
-- [ ] T020 [US3] `pamet embedding backfill` CLI subcommand in
+  item (data-model.md). **Done, SQLite-only** per spec.md's own Assumptions
+  (storage is sqlite-only going forward). Batched re-query loop (not
+  OFFSET-paginated — each batch's own WHERE clause naturally picks up where
+  the last one left off, safe to kill and resume). **Found and fixed a real
+  infinite-loop risk during implementation**: a row that fails to embed
+  would otherwise keep matching the same WHERE clause forever; fixed by
+  excluding failed ids (`NOT IN`) from subsequent batch queries this run.
+  Also fixed `already_current` (a separate `COUNT` query at the start —
+  the main loop's own WHERE clause structurally excludes already-current
+  rows, so without this it would always report 0 regardless of real
+  state).
+- [X] T020 [US3] `pamet embedding backfill` CLI subcommand in
   `src/bin/pamet.rs`: batched progress output + a final summary line
   (`backfilled=<n> already_current=<n> errors=<n> elapsed=<duration>`),
   matching the `pamet consolidate` convention (contracts/cli-contract.md;
-  depends on T019).
-- [ ] T021 [US3] `src/services/rebuild.rs`: replay handler for
+  depends on T019). **Done, verified end-to-end for real**: a manually
+  staled pre-existing item gets backfilled, idempotent re-run reports
+  `already_current=1`, `recall()` finds it afterward.
+  **Found and fixed a real, previously-latent bug during this
+  verification**: `embedding::upsert_vector_row` used `INSERT OR REPLACE`,
+  which fails with `UNIQUE constraint failed on memory_items_vec primary
+  key` — `vec0` virtual tables do not honor SQLite's ordinary
+  conflict-resolution semantics the way regular tables do. No prior test
+  (T006/T011/T013) ever exercised re-inserting the *same* `item_id` (every
+  other caller only ever inserts a brand-new UUID) — backfill is the first
+  real re-insertion path. Fixed with explicit delete-then-insert.
+- [X] T021 [US3] `src/services/rebuild.rs`: replay handler for
   `embedding_backfilled` — re-inserts the `memory_items_vec` row and sets
   `embedding_model_id` verbatim from the event payload (pure re-insert, no
   re-running the ONNX model during replay — Principle I, data-model.md).
+  **Done.** `apply_embedding_backfilled`, mirroring
+  `apply_cluster_gram_model_built`'s established pattern exactly (feature
+  008 precedent) — parses the real vector out of the payload's JSON array,
+  never calls `embed()`. Verified via T018's real byte-for-byte test.
 - [ ] T022 [US3] Real backfill run against a **copy** of the project's own live
   ~25,000-item store (`~/.hermes/pamet/memory.db`, never the live file
   directly); measure and record the real elapsed time for SC-003/SC-004/FR-010

@@ -2,6 +2,7 @@
 pub mod baseline_hindsight;
 pub mod consolidation;
 pub mod embedding;
+pub mod embedding_backfill;
 pub mod eval_harness;
 pub mod events;
 pub mod gram;

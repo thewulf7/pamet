@@ -187,6 +187,7 @@ fn apply_event(store: &Store, event: &Event) -> Result<()> {
         "hindsight_memory_migrated" => {} // feature 004: pure provenance record, no derived
         // state of its own — the event itself (already re-inserted above) is the audit trail
         "cluster_gram_model_built" => apply_cluster_gram_model_built(store, &payload)?,
+        "embedding_backfilled" => apply_embedding_backfilled(store, &payload)?,
         other => {
             return Err(Error::MalformedEvent(format!(
                 "unknown event_type '{other}' during replay"
@@ -731,4 +732,37 @@ fn apply_cluster_gram_model_built(store: &Store, payload: &serde_json::Value) ->
             .to_string(),
     };
     crate::services::gram::insert_from_replay(store, &model, &table_json)
+}
+
+/// T021/data-model.md: pure re-insert of the already-computed embedding —
+/// never re-runs the ONNX model during replay (the real vector is in the
+/// event payload itself, written by `embedding_backfill::backfill()` at
+/// the time it ran, exactly like `cluster_gram_model_built`'s payload
+/// above carries the full gram table rather than re-deriving it).
+fn apply_embedding_backfilled(store: &Store, payload: &serde_json::Value) -> Result<()> {
+    let item_id = payload["item_id"].as_str().unwrap_or_default();
+    let embedding_model_id = payload["embedding_model_id"].as_str().unwrap_or_default();
+    let embedding: Vec<f32> = payload["embedding"]
+        .as_array()
+        .map(|arr| {
+            arr.iter()
+                .map(|v| v.as_f64().unwrap_or(0.0) as f32)
+                .collect()
+        })
+        .unwrap_or_default();
+    match &store.backend {
+        Backend::Sqlite(conn) => {
+            conn.execute(
+                "UPDATE memory_items SET embedding_model_id = ?1 WHERE id = ?2",
+                params![embedding_model_id, item_id],
+            )?;
+            crate::services::embedding::upsert_vector_row(conn, item_id, &embedding)?;
+        }
+        #[cfg(feature = "postgres-backend")]
+        Backend::Postgres(_) => {
+            // US3/embedding backfill is sqlite-only per spec.md's own
+            // Assumptions — nothing to replay on this backend.
+        }
+    }
+    Ok(())
 }

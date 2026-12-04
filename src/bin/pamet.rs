@@ -112,6 +112,14 @@ enum EmbeddingAction {
     /// model into the local cache directory. Idempotent — safe to re-run.
     /// The only command in this CLI that touches the network.
     FetchModel {},
+    /// US3/T020: re-derive real embeddings for every pre-existing
+    /// `memory_items` row that doesn't yet carry the current model's id
+    /// (contracts/cli-contract.md). Idempotent — already-backfilled items
+    /// are skipped on re-run.
+    Backfill {
+        #[arg(long, default_value = "500")]
+        batch_size: usize,
+    },
 }
 
 #[derive(Subcommand)]
@@ -413,8 +421,24 @@ fn run(store: &Store, command: Command) -> Result<ExitCode, pamet::Error> {
         Command::Migrate { .. } => {
             unreachable!("migrate is handled directly in main() before run()")
         }
-        Command::Embedding { .. } => {
+        Command::Embedding {
+            action: EmbeddingAction::FetchModel {},
+        } => {
             unreachable!("embedding fetch-model is handled directly in main() before run()")
+        }
+        Command::Embedding {
+            action: EmbeddingAction::Backfill { batch_size },
+        } => {
+            let summary = pamet::services::embedding_backfill::backfill(store, batch_size)?;
+            println!(
+                "backfilled={} already_current={} errors={} elapsed={:?}",
+                summary.backfilled, summary.already_current, summary.errors, summary.elapsed
+            );
+            if summary.errors > 0 {
+                Ok(ExitCode::from(1))
+            } else {
+                Ok(ExitCode::SUCCESS)
+            }
         }
         #[cfg(feature = "baseline-hindsight")]
         Command::ImportHindsight {

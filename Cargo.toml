@@ -74,6 +74,10 @@ name = "integration_vector_search"
 path = "tests/integration/test_vector_search.rs"
 
 [[test]]
+name = "integration_embedding_backfill"
+path = "tests/integration/test_embedding_backfill.rs"
+
+[[test]]
 name = "integration_outcome_logging"
 path = "tests/integration/test_outcome_logging.rs"
 

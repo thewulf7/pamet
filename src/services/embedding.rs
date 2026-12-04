@@ -221,12 +221,26 @@ pub fn ensure_embedding_model_row(conn: &rusqlite::Connection) -> Result<()> {
 }
 
 /// Writes/overwrites `item_id`'s row in `memory_items_vec` (data-model.md).
-/// `INSERT OR REPLACE` so re-embedding an already-backfilled item (T019/T037)
-/// is naturally idempotent, not an error.
+/// Re-embedding an already-backfilled item (T019/T037) is naturally
+/// idempotent via explicit delete-then-insert (see below), not an error.
+///
+/// **Not** `INSERT OR REPLACE`, despite that being the obvious first
+/// attempt: `vec0` virtual tables do not honor SQLite's ordinary
+/// conflict-resolution semantics the way regular tables do — confirmed by
+/// a real failure (`UNIQUE constraint failed on memory_items_vec primary
+/// key`) the first time any code path actually re-inserted the same
+/// `item_id` (US3's backfill, T019/T020, re-tagging a pre-existing row —
+/// no prior test ever exercised this path, since every other caller only
+/// ever inserts a brand-new UUID). Explicit delete-then-insert is the
+/// correct, portable pattern for this virtual table.
 pub fn upsert_vector_row(conn: &rusqlite::Connection, item_id: &str, vector: &[f32]) -> Result<()> {
     use zerocopy::IntoBytes;
     conn.execute(
-        "INSERT OR REPLACE INTO memory_items_vec (item_id, embedding) VALUES (?1, ?2)",
+        "DELETE FROM memory_items_vec WHERE item_id = ?1",
+        rusqlite::params![item_id],
+    )?;
+    conn.execute(
+        "INSERT INTO memory_items_vec (item_id, embedding) VALUES (?1, ?2)",
         rusqlite::params![item_id, vector.as_bytes()],
     )?;
     Ok(())
