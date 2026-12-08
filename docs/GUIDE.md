@@ -1,8 +1,9 @@
 # Pamet: Launch & Usage Guide
 
 This covers three things: running the CLI by hand, wiring the MCP server into a real agent
-(Claude Code), and the gotchas discovered while doing exactly that. For the feature's own spec,
-plan, and design rationale see `specs/001-memory-store-mvp/`.
+(Claude Code), and the gotchas discovered while doing exactly that. For measured performance
+numbers and comparisons against Hindsight and other memory layers, see `docs/BENCHMARKS.md`. For
+the feature's own spec, plan, and design rationale see `specs/001-memory-store-mvp/`.
 
 ## 1. Build
 
