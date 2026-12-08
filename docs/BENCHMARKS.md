@@ -16,13 +16,9 @@
 
 Measured with `all-MiniLM-L6-v2` (ONNX FP32, 384-dim) and `sqlite-vec` (`vec0` KNN) + SQLite FTS5 (BM25) fused via Reciprocal Rank Fusion (RRF), 30 samples after warmup (`specs/009-local-embedding-search/spec.md`, T014).
 
-```mermaid
-xychart-beta
-    title "Recall Latency Comparison (ms, lower is better)"
-    x-axis ["Pamet v0.7 (300)", "Pamet v0.7 (26.8k)", "Pre-v0.7 (10k)", "Pre-v0.7 (15k)", "Hindsight (15k)"]
-    y-axis "Latency (ms)" 0 --> 2600
-    bar [17.4, 54.4, 500, 920, 2510]
-```
+<p align="center">
+  <img src="assets/benchmarks-chart.svg" alt="Pamet Recall Latency Comparison Chart" width="100%"/>
+</p>
 
 | Configuration | Corpus Size | Latency | Retrieval Overhead (above `embed()`) | Relative Speed |
 |---|---:|---:|---:|---|

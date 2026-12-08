@@ -1,8 +1,8 @@
 <div align="center">
 
-# Pamet
+<img src="docs/assets/logo.svg" alt="Pamet — Local-First, Event-Sourced Memory Layer for AI Agents" width="100%"/>
 
-**A fast, local-first, event-sourced memory layer for AI agents, written in Rust.**
+<br/><br/>
 
 [![Release](https://img.shields.io/badge/release-v0.7.0-blue.svg)](https://github.com/thewulf7/pamet/releases/tag/v0.7.0)
 [![Rust](https://img.shields.io/badge/rust-2021-orange.svg)](https://www.rust-lang.org/)
@@ -27,28 +27,19 @@ Pamet gives AI agents durable cross-session memory without running a database se
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    Agent["AI Agent (CLI / MCP / Plugin)"] --> Remember["remember()"]
-    Agent --> Recall["recall()"]
-    Agent --> Outcome["outcome()"]
-
-    Remember --> Embed["Local ONNX Embedder<br/>all-MiniLM-L6-v2 (384d)"]
-    Embed --> Policy["Rule-Based Write Policy<br/>FTS5 + vec0 candidate union"]
-    Policy --> Log[("Append-Only Event Log")]
-
-    Log --> View[("SQLite Materialized View<br/>memory_items · FTS5 · vec0")]
-    Recall --> EmbedQ["Local ONNX Embedder"] --> View
-    View --> RRF["Hybrid RRF Fusion"] --> Agent
-    Outcome --> Log
-    View -. "offline sleep pass" .-> Consolidate["Consolidation +<br/>Deterministic N-Gram Summaries"] --> Log
-```
+<p align="center">
+  <img src="docs/assets/architecture.svg" alt="Pamet Event-Sourced Architecture" width="100%"/>
+</p>
 
 ---
 
 ## Performance & Comparison
 
 Measured directly against this project's own live memory store (~27,000 real memories) and a live Hindsight (`vectorize-io`) bank on the same corpus. Full scaling curves, accuracy checks, and architecture tables live in **[`docs/BENCHMARKS.md`](docs/BENCHMARKS.md)**.
+
+<p align="center">
+  <img src="docs/assets/benchmarks-chart.svg" alt="Pamet Recall Latency Comparison Chart" width="100%"/>
+</p>
 
 | Metric | Pamet v0.7.0 (`vec0` + ONNX) | Pre-v0.7.0 (brute-force JSON) | Hindsight (live bank) |
 |---|---|---|---|
